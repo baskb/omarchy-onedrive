@@ -82,6 +82,26 @@ omarchy bar move baskb.onedrive --before omarchy.tailscale
 
 Update with `omarchy plugin update baskb.onedrive`.
 
+## Remove
+
+First drop the browser's Sync-button registration (this needs the plugin's
+helper, so do it before removing the plugin), then remove the plugin:
+
+```
+~/.config/omarchy/plugins/baskb.onedrive/bin/onedrive-odopen uninstall-handler
+omarchy plugin remove baskb.onedrive
+rm -rf ~/.local/state/omarchy-onedrive      # the Sync button's log
+```
+
+That is everything the plugin itself adds. It leaves the OneDrive client
+alone: the `onedrive` service keeps syncing, your config and files stay where
+they are. Any SharePoint libraries set up through the Sync button are client
+instances too and keep running; remove those first with
+`onedrive-odopen remove <slug>` (or the remove button in the panel) if you
+want them gone. To stop the main client as well:
+`systemctl --user disable --now onedrive`, then
+`omarchy pkg drop onedrive-abraunegg`.
+
 ## Settings
 
 Press the gear in the panel header (or `s`). Every switch applies at once and
