@@ -432,7 +432,7 @@ Item {
     var now = Date.now()
     if (now - lastNotifyMs < 300000) return
     lastNotifyMs = now
-    Quickshell.execDetached(["notify-send", "-a", "OneDrive", "-u", "normal", "OneDrive", Model.escapeMarkup(text)])
+    Quickshell.execDetached(["notify-send", "-a", "OneDrive", "-u", "normal", "OneDrive", Model.notifyText(text)])
   }
 
   function refreshEnabled() {

@@ -324,10 +324,17 @@ function parseUpdateCheck(text) {
   }
 }
 
-// For text handed to a sink that interprets markup, such as a notification
-// body (the daemon keeps a few tags).
-function escapeMarkup(text) {
-  return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+// Text for a notification body. Omarchy's renderer decodes entities (up to
+// three passes) before it puts back <b>, <i>, <a href> and friends, so
+// escaping with &lt; does not help. A zero-width space after every "<" and "&"
+// breaks each tag and entity shape without changing what is shown, and one
+// after "://" stops a bare URL becoming a link. Control characters go, and the
+// length is bounded.
+function notifyText(text, max) {
+  var s = String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ")
+  var limit = max > 0 ? max : 300
+  if (s.length > limit) s = s.substring(0, limit - 1) + "\u2026"
+  return s.replace(/</g, "<\u200b").replace(/&/g, "&\u200b").replace(/:\/\//g, ":\u200b//")
 }
 
 // A local path from a file:// URL, as Qt.resolvedUrl gives one.
@@ -392,7 +399,7 @@ if (typeof module !== "undefined") {
     pathFromUrl: pathFromUrl,
     parseLibraries: parseLibraries,
     libraryState: libraryState,
-    escapeMarkup: escapeMarkup,
+    notifyText: notifyText,
     parseUpdateCheck: parseUpdateCheck,
     boolValue: boolValue,
     parseVersion: parseVersion,

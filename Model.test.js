@@ -122,8 +122,19 @@ assert.deepStrictEqual(M.parseMessage("Started OneDrive Client for Linux."), { t
 assert.deepStrictEqual(M.parseMessage("Stopping OneDrive Client for Linux..."), { type: "unit" })
 assert.deepStrictEqual(M.parseMessage("onedrive.service: Main process exited, code=exited, status=1/FAILURE"), { type: "unit" })
 assert.deepStrictEqual(M.parseMessage("Starting a sync with Microsoft OneDrive"), { type: "cycleStart" })
-assert.strictEqual(M.escapeMarkup('ERROR: <a href="https://x">x</a> & <b>y</b>'), "ERROR: &lt;a href=&quot;https://x&quot;&gt;x&lt;/a&gt; &amp; &lt;b&gt;y&lt;/b&gt;".replace(/&quot;/g, '"'))
-assert.strictEqual(M.escapeMarkup(null), "")
+// Omarchy's notification renderer decodes entities before it restores <b>,
+// <i>, <a href>, so no tag, entity or bare-URL shape may survive.
+for (const input of ['ERROR: <a href="https://x.invalid">x</a> & <b>y</b>', '&lt;b&gt;sneaky&lt;/b&gt;',
+  '&amp;lt;i&amp;gt;double', '&#60;u&#62;numeric', 'see https://x.invalid/phish']) {
+  const out = M.notifyText(input)
+  assert.ok(!/<\/?[a-z]/i.test(out), input)
+  assert.ok(!/&(#\d+|#x[0-9a-f]+|[a-z]+);/i.test(out), input)
+  assert.ok(!/https?:\/\//i.test(out), input)
+  assert.strictEqual(out.replace(/\u200b/g, ""), input)
+}
+assert.strictEqual(M.notifyText("a\nb\u0007c"), "a b c")
+assert.strictEqual(M.notifyText("x".repeat(500), 40).length, 40)
+assert.strictEqual(M.notifyText(null), "")
 assert.strictEqual(M.pathFromUrl("file:///home/u/.config/omarchy/plugins/baskb.onedrive/bin/onedrive-odopen"), "/home/u/.config/omarchy/plugins/baskb.onedrive/bin/onedrive-odopen")
 assert.strictEqual(M.pathFromUrl("file:///home/u/My%20Dir/x"), "/home/u/My Dir/x")
 const libs = M.parseLibraries(JSON.stringify([

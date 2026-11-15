@@ -46,8 +46,16 @@ warn() { printf '\033[33m%s\033[0m\n' "$*"; }
 fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; log "ERROR $*"; }
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 
+# Library names come from the web page's link. Omarchy's notification renderer
+# decodes entities before it restores <b>, <a href> and friends, so a zero-width
+# space after every "<", "&" and "://" keeps the text from turning into markup
+# or a link, without changing what is shown.
 notify() {
-  command -v notify-send >/dev/null && notify-send -a OneDrive -u normal "OneDrive" "$*" 2>/dev/null
+  local zw=$'\xe2\x80\x8b' text="$*"
+  text=${text//</<$zw}
+  text=${text//&/&$zw}
+  text=${text//:\/\//:$zw//}
+  command -v notify-send >/dev/null && notify-send -a OneDrive -u normal "OneDrive" "${text:0:300}" 2>/dev/null
   return 0
 }
 
