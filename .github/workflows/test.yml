@@ -9,4 +9,5 @@ jobs:
         with:
           node-version: 20
       - run: node Model.test.js
+      - run: bash test/odopen-files.test.sh
       - run: for f in manifest.json i18n/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" && echo "$f ok"; done
