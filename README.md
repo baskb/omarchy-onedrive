@@ -155,14 +155,9 @@ link scheme, so the same button works on Omarchy:
    sync, a switch to pause it, and a remove button that stops, disables and
    deletes the configuration (and asks separately about the local folder).
 
-How the library is identified: the link carries the SharePoint site, web and
-list GUIDs. When the main `onedrive` configuration is signed in to the same
-tenant, the helper asks Microsoft Graph for the library's drive id with that
-account's token (a no-sync operation of the client), and also recognises your
-own OneDrive so it is not set up twice. For another tenant the drive id is
-derived from the three GUIDs directly; the sign-in then happens with that
-tenant's account. Everything it does is logged to
-`~/.local/state/omarchy-onedrive/odopen.log`.
+How the library is identified: the link carries the SharePoint site, web and list GUIDs. When the main `onedrive` configuration is signed in to the same tenant, the helper asks Microsoft Graph for the library's drive id with that account's token (a no-sync operation of the client), and also recognises your own OneDrive so it is not set up twice. For another tenant the drive id is derived from the three GUIDs directly; the sign-in then happens with that tenant's account. Everything it does is logged to `~/.local/state/omarchy-onedrive/odopen.log`. Only you can read that folder and that log.
+
+The helper does not write through a link that stands where one of its files should be. The handler file and the unit files are written as a new file that then takes over the name, the log is written only in a folder that is yours alone, and a library's config folder is created new for each library. `test/odopen-files.test.sh` checks this.
 
 The helper is `bin/onedrive-odopen` in the plugin directory and also works
 by hand:
@@ -234,12 +229,7 @@ o.bind("SUPER + SHIFT + O", "OneDrive", { panel = "baskb.onedrive" })
 
 ## Development
 
-Clone into `~/.config/omarchy/plugins/baskb.onedrive` (or `omarchy plugin
-add` a fork). `Panel.qml` hot-reloads on save; after editing `Service.qml`
-run `omarchy restart shell`. `node Model.test.js` runs the parser tests,
-`omarchy plugin validate .` checks the manifest, and `test/README.md`
-explains how to replay a fake 200-file run to see the progress bars without
-real traffic.
+Clone into `~/.config/omarchy/plugins/baskb.onedrive` (or `omarchy plugin add` a fork). `Panel.qml` hot-reloads on save; after editing `Service.qml` run `omarchy restart shell`. `node Model.test.js` runs the parser tests, `bash test/odopen-files.test.sh` checks the files the Sync button helper writes, `omarchy plugin validate .` checks the manifest, and `test/README.md` explains how to replay a fake 200-file run to see the progress bars without real traffic.
 
 Files: `Panel.qml` (bar icon, panel, settings view, keyboard), `Service.qml`
 (status file, journal follow, unit control, client commands), `Model.js`

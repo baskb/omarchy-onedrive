@@ -9,6 +9,14 @@ node Model.test.js
 covers every journal and command parser in `Model.js`, the run estimate, and
 the settings helpers. It needs only Node.
 
+## Files the Sync button helper writes
+
+```
+bash test/odopen-files.test.sh
+```
+
+checks that `bin/onedrive-odopen` does not write through a link that stands where one of its files should be. It puts a link to a private file in the place of the handler file, the log and a unit file, runs the helper, and checks that the private file is unchanged. Everything happens in a temporary folder and the desktop tools are replaced by stand-ins. The last test runs a whole Sync and needs `jq` and `script`; it is skipped without them.
+
 ## Manifest
 
 ```

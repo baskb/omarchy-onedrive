@@ -24,7 +24,7 @@ set -u
 SELF="$(readlink -f "$0")"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-onedrive"
-LOG="$STATE_DIR/odopen.log"
+LOG_NAME="odopen.log"
 MAIN_CONFDIR="$CONFIG_HOME/onedrive"
 UNIT_DIR="$CONFIG_HOME/systemd/user"
 LIBRARY_ROOT="$HOME/SharePoint"
@@ -36,9 +36,42 @@ GUID_SHAPE='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 DRIVE_ID_SHAPE='^b![A-Za-z0-9_-]{60,70}$'
 SLUG_SHAPE='^[a-z0-9][a-z0-9-]{0,48}$'
 
+# The log holds the links that were opened, so only this user may read it.
+# A line is written only inside a folder that belongs to this user and that
+# nobody else can change, and never to a link or to a file that has a second
+# name elsewhere. Another account can therefore not make these lines end up
+# in a different file. When a check fails, the line is dropped.
 log() {
-  mkdir -p "$STATE_DIR"
-  printf '%s %s\n' "$(date -Is)" "$*" >>"$LOG" 2>/dev/null
+  (
+    umask 077
+    mkdir -p -- "$STATE_DIR" || exit 0
+    # From here on "." is this one folder, whatever happens to its path.
+    cd -P -- "$STATE_DIR" || exit 0
+    [ ! -L "$STATE_DIR" ] && [ "$STATE_DIR" -ef . ] && [ -O . ] || exit 0
+    chmod 700 . || exit 0
+    if [ -e "$LOG_NAME" ] || [ -L "$LOG_NAME" ]; then
+      [ ! -L "$LOG_NAME" ] && [ -f "$LOG_NAME" ] && [ -O "$LOG_NAME" ] || exit 0
+      [ "$(stat -c %h "$LOG_NAME")" = 1 ] || exit 0
+      chmod 600 "$LOG_NAME" || exit 0
+    fi
+    printf '%s %s\n' "$(date -Is)" "$*" >>"$LOG_NAME"
+  ) 2>/dev/null
+  return 0
+}
+
+# Writes its input to the file $1 without writing to whatever has that name
+# now. The text goes into a new file beside it, under a name that cannot be
+# known beforehand. With noclobber the shell creates that file itself and
+# does not open an existing file, a link to one, or a link to nothing. The
+# new file then takes over the name $1: the rename replaces a link with that
+# name, it does not follow it.
+replace_file() {
+  local target="$1" dir tmp
+  dir="$(dirname -- "$target")"
+  mkdir -p -- "$dir" || return 1
+  tmp="$dir/.${target##*/}.$$.${SRANDOM:-$RANDOM$RANDOM}"
+  ( set -o noclobber; cat >"$tmp" ) 2>/dev/null || return 1
+  mv -fT -- "$tmp" "$target" 2>/dev/null || { rm -f -- "$tmp"; return 1; }
 }
 
 say() { printf '%s\n' "$*"; }
@@ -254,8 +287,7 @@ find_library_by_drive_id() {
 
 write_unit() {
   local unit="$1" confdir="$2" name="$3"
-  mkdir -p "$UNIT_DIR"
-  cat >"$UNIT_DIR/$unit.service" <<EOF
+  replace_file "$UNIT_DIR/$unit.service" <<EOF
 [Unit]
 Description=OneDrive Client for Linux: $name
 Documentation=https://github.com/abraunegg/onedrive
@@ -410,8 +442,10 @@ cmd_sync() {
   read -r -p 'Sync the whole library? [Y/n] ' whole
   whole="${whole:-Y}"
 
-  mkdir -p "$confdir" "$sync_dir" || { fail "Could not create $confdir or $sync_dir"; exit 1; }
-  chmod 700 "$confdir"
+  # The config folder is made here and now, for this user only. mkdir without
+  # -p fails when the name exists, also as a link, so the files below always
+  # land in a folder this run created.
+  mkdir -p -- "$CONFIG_HOME" "$sync_dir" && mkdir -m 700 -- "$confdir" || { fail "Could not create $confdir or $sync_dir"; exit 1; }
   {
     printf '# %s\n# Set up by OneDrive for Omarchy from the browser Sync button on %s\n# %s\n' "$NAME" "$(date -I)" "$WEB_URL"
     printf 'sync_dir = "%s"\n' "${sync_dir/#$HOME/\~}"
@@ -450,7 +484,7 @@ EOF
   fi
 
   echo
-  write_unit "$unit" "$confdir" "$NAME"
+  write_unit "$unit" "$confdir" "$NAME" || { fail "Could not write $UNIT_DIR/$unit.service"; exit 1; }
   systemctl --user daemon-reload
   if systemctl --user enable --now "$unit"; then
     log "started $unit for $drive_id -> $sync_dir"
@@ -515,10 +549,10 @@ NoDisplay=true
 MimeType=x-scheme-handler/odopen;
 EOF
 )"
-  [ -f "$DESKTOP_FILE" ] && current="$(cat "$DESKTOP_FILE")"
+  # A link in this place never counts as up to date: it is replaced by a file.
+  [ -f "$DESKTOP_FILE" ] && [ ! -L "$DESKTOP_FILE" ] && current="$(cat "$DESKTOP_FILE")"
   if [ "$current" != "$wanted" ]; then
-    mkdir -p "$(dirname "$DESKTOP_FILE")"
-    printf '%s\n' "$wanted" >"$DESKTOP_FILE"
+    printf '%s\n' "$wanted" | replace_file "$DESKTOP_FILE" || fail "Could not write $DESKTOP_FILE"
   fi
   chmod +x "$SELF" 2>/dev/null
   if [ "$(xdg-mime query default x-scheme-handler/odopen 2>/dev/null)" != "$DESKTOP_ID" ]; then
